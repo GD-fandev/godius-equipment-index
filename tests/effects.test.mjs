@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {texture,rgba,compose,itemOutline,weaponSegment,visibility,Sparkles} from '../web/effects.js';
+import {sceneLayout} from '../web/scene.js';
 const fixture=JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/effects.json.gz',import.meta.url))));
 const images=Object.fromEntries(Object.entries(fixture.assets).map(([path,t])=>[path,texture(t.width,t.height,Buffer.from(t.bytes,'base64'))]));
+test('resized preview retains GodiNavi background crop, character pivot and scale',()=>{for(const c of fixture.layouts)assert.deepEqual(sceneLayout(...c.source,...c.viewport),c.expected);});
 function same(actual,expected,label,tolerance=0){const b=Buffer.from(expected,'base64');assert.equal(actual.length,b.length);let max=0,count=0;for(let i=0;i<b.length;i++){const delta=Math.abs(actual[i]-b[i]);max=Math.max(max,delta);if(delta>tolerance)count++;}assert.equal(count,0,`${label}: ${count} channels differ; maximum ${max}`);}
 function render(c){return compose(c.paths.map(p=>images[p]),new Map(c.presets.map(([p,v])=>[c.paths.indexOf(p),v])),c.background);}
 test('7–9 enhancement compositions match GodiNavi for both genders and eight weapon types',()=>{for(const c of fixture.cases)same(rgba(render(c),136,120),c.expected,c.name);});

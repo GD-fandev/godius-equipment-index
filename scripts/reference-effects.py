@@ -11,6 +11,7 @@ from PIL import Image
 root = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(root/'source'))
 from catalog_glow import compose_layers, apply_outline, weapon_segment, Sparkles
+from catalog_backgrounds import scene_layout
 
 repo = Path(__file__).resolve().parents[1]
 data = json.loads((repo/'data/catalog.json').read_text(encoding='utf-8'))
@@ -61,7 +62,13 @@ for gender in ('male','female'):
                     emitter.draw(rgb,star,mask)
                     expected=Image.fromarray(np.uint8(np.clip(rgb*255,0,255)),'RGB').convert('RGBA')
                     particles.append(dict(case=len(cases)-1,path=p,preset=spec,particles=emitter.particles,expected=encode(expected.tobytes())))
-result=dict(source_sha256=hashlib.sha256((root/'source/catalog_glow.py').read_bytes()).hexdigest(),assets=assets,cases=cases,segments=segments,items=items,particles=particles)
+layouts=[]
+for key in ('warehouse','snow','grass','cave','city'):
+    background=Image.open(repo/'data/backgrounds'/f'{key}.webp')
+    for viewport in ((330,500),(408,360),(220,260),(350,700),(720,300)):
+        scene,box,scale=scene_layout(background,viewport,(136,120))
+        layouts.append(dict(source=list(background.size),viewport=viewport,expected=dict(width=scene.width,height=scene.height,left=(background.width-scene.width)//2,top=(background.height-scene.height)//2,x=box[0],y=box[1],scale=scale)))
+result=dict(source_sha256=hashlib.sha256((root/'source/catalog_glow.py').read_bytes()).hexdigest(),assets=assets,cases=cases,segments=segments,items=items,particles=particles,layouts=layouts)
 target=repo/'tests/fixtures/effects.json.gz';target.parent.mkdir(parents=True,exist_ok=True)
 target.write_bytes(gzip.compress(json.dumps(result,separators=(',',':'),default=float).encode(),mtime=0))
 print(f'{len(cases)} composites, {len(segments)} weapon axes, {len(items)} item outlines, {len(particles)} particle frames; {target.stat().st_size} bytes')

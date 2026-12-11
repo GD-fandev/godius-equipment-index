@@ -16,6 +16,9 @@ character=json.loads((src/'character_preview.json').read_text(encoding='utf-8'))
 for gender in character['genders'].values():
     gender['styles']=[s for s in gender['styles'] if int(s['id']) in {*range(27),*range(30,46)}]
 texts=next(ast.literal_eval(n.value) for n in ast.parse((root/'source/godinavi/armor_catalog_ui.py').read_text(encoding='utf-8')).body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='TEXTS' for t in n.targets))
+workbench_ast=ast.parse((root/'source/godinavi/catalog_workbench.py').read_text(encoding='utf-8'))
+workbench={n.targets[0].id:ast.literal_eval(n.value) for n in workbench_ast.body if isinstance(n,ast.Assign) and isinstance(n.targets[0],ast.Name) and n.targets[0].id in ('LABELS','WORKBENCH_TEXT')}
+(dest/'workbench.json').write_text(json.dumps(workbench,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
 for name,value in [('catalog.json',clean),('character.json',character),('labels.json',texts)]:
     (dest/name).write_text(json.dumps(value,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
 paths=set()
