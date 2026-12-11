@@ -1,4 +1,4 @@
-GODIMAP ASSET AND DATA NOTICE
+﻿GODIMAP ASSET AND DATA NOTICE
 
 The MIT License in LICENSE.txt applies to original GODIMAP source code owned by
 GD-fandev. It does not automatically apply to every file in this repository or

@@ -40,6 +40,10 @@ for relative in {c['image'] for i in clean['items'] for c in i['colors']}:
             image=image.resize((max(1,round(image.width*scale)),max(1,round(image.height*scale))),Image.Resampling.NEAREST)
         preview=Image.new('RGBA',(80,80));preview.alpha_composite(image,((80-image.width)//2,(80-image.height)//2))
         target=dest/'thumbs'/relative;target.parent.mkdir(parents=True,exist_ok=True);preview.save(target,lossless=True)
-shutil.copyfile(root/'licenses/ASSET_NOTICE.txt',dest/'ASSET_NOTICE.txt')
+# Static hosting can omit the charset for text/plain. A UTF-8 BOM makes direct
+# browser navigation deterministic, including browsers configured for Korean.
+(dest/'ASSET_NOTICE.txt').write_text(
+    (root/'licenses/ASSET_NOTICE.txt').read_text(encoding='utf-8-sig'),
+    encoding='utf-8-sig')
 shutil.copyfile(root/'LICENSE.txt',dest.parent/'LICENSE.txt')
 print(f'Imported {len(clean["items"])} items and {len(paths)} referenced images.')
