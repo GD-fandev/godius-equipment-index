@@ -1,15 +1,40 @@
 import {layers,canEnhance} from './core.js';
-const cache=new Map();
+import {texture,rgba,compose,itemOutline,visibility,weaponSegment,Sparkles} from './effects.js';
+const cache=new Map(),textures=new Map();
 export const asset=p=>'data/'+p;
 export function loadImage(path){if(!cache.has(path))cache.set(path,new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>{cache.delete(path);reject(new Error('Image unavailable'));};img.src=asset(path);}));return cache.get(path);}
 const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
-const tinted=new Map();
-function tint(img,preset){const key=img.src+JSON.stringify(preset.rgb);if(tinted.has(key))return tinted.get(key);const c=canvas(img.width,img.height),x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0);const data=x.getImageData(0,0,c.width,c.height);for(let i=0;i<data.data.length;i+=4)for(let n=0;n<3;n++)data.data[i+n]*=(preset.rgb_float?.[n]??preset.rgb[n]/255);x.putImageData(data,0,0);tinted.set(key,c);return c;}
-function outline(ctx,img,p){if(!p?.enabled)return;const radius=Math.max(3.25,p.width);const passes=p.kind==='weapon'?[[1,p.alpha*.95],[radius*.55,p.alpha*.65],[radius,p.alpha*1.15],[.5,p.alpha*.55]]:[[p.width,p.alpha]];ctx.save();ctx.globalCompositeOperation='lighter';ctx.imageSmoothingEnabled=true;const t=tint(img,p);for(const [r,a]of passes){ctx.globalAlpha=Math.min(1,a);const offsets=[[-r,0],[r,0],[0,-r],[0,r]];if(p.directions===8){const s=r*.7071;offsets.push([-s,-s],[s,-s],[-s,s],[s,s]);}for(const [x,y]of offsets)ctx.drawImage(t,x,y);}ctx.restore();}
+function pixels(image){const c=canvas(image.width,image.height),ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0);return texture(c.width,c.height,ctx.getImageData(0,0,c.width,c.height).data);}
+async function loadTexture(path){if(!textures.has(path))textures.set(path,loadImage(path).then(pixels).catch(error=>{textures.delete(path);throw error;}));return textures.get(path);}
 function preset(d,i,level){return canEnhance(i)&&i.category!=='shoes'?d.enhancement.visual_effects?.[i.category==='weapon'?'weapon':'armor']?.[level]:null;}
-export async function drawItem(target,d,item,color,level,shoe){const token=Symbol();target.renderToken=token;const list=[];if(shoe)list.push(await loadImage(shoe.image));const img=await loadImage(color.image);if(target.renderToken!==token)return;const full=canvas(img.width,img.height),x=full.getContext('2d',{willReadFrequently:true});outline(x,img,preset(d,item,level));for(const s of list)x.drawImage(s,0,0);x.drawImage(img,0,0);const pixels=x.getImageData(0,0,full.width,full.height).data;let left=full.width,top=full.height,right=0,bottom=0;for(let y=0;y<full.height;y++)for(let xx=0;xx<full.width;xx++)if(pixels[(y*full.width+xx)*4+3]>0){left=Math.min(left,xx);right=Math.max(right,xx);top=Math.min(top,y);bottom=Math.max(bottom,y);}target.width=200;target.height=180;const out=target.getContext('2d');out.imageSmoothingEnabled=false;if(right>=left){const w=right-left+1,h=bottom-top+1,scale=Math.min(160/w,150/h,3);out.drawImage(full,left,top,w,h,(200-w*scale)/2,(180-h*scale)/2,w*scale,h*scale);}}
-let generation=0,animation=0;
-export async function drawCharacter(target,d,m,ch){const turn=++generation;cancelAnimationFrame(animation);const paths=layers(d,m,ch);const [images,bg]=await Promise.all([Promise.all(paths.map(loadImage)),loadImage('backgrounds/'+ch.background+'.webp')]);if(turn!==generation)return;const w=m.size[0],h=m.size[1],frame=canvas(w,h),x=frame.getContext('2d');const shown=new Map();for(const slot of ['body','weapon']){const worn=ch.worn[ch.gender][slot];if(!worn)continue;const item=d.items.find(i=>i.id===worn.id);const p=preset(d,item,worn.level);if(p){const path=slot==='weapon'?m.gender_equipment[item.id][ch.gender]:m.equipment[item.id][worn.color];shown.set(path,p);}}
-const output=target.getContext('2d');const scale=3;const paint=()=>{if(turn!==generation)return;x.clearRect(0,0,w,h);for(let n=0;n<images.length;n++)outline(x,images[n],shown.get(paths[n]));for(let n=0;n<images.length;n++){x.drawImage(images[n],0,0);const p=shown.get(paths[n]);if(p?.kind==='weapon'){x.save();x.globalCompositeOperation='lighter';x.globalAlpha=Math.min(.45,p.alpha*.5);x.drawImage(tint(images[n],p),0,0);x.restore();}}output.imageSmoothingEnabled=false;const bw=target.width/scale,bh=target.height/scale;output.drawImage(bg,(bg.width-bw)/2,(bg.height-bh)/2,bw,bh,0,0,target.width,target.height);output.drawImage(frame,(target.width-w*scale)/2,(target.height-h*scale)/2,w*scale,h*scale);};paint();
-// Sparkles are cosmetic; stop continuous work for reduced-motion and hidden tabs.
-const active=[...shown.values()].filter(p=>p.sparkle?.enabled);if(!active.length||matchMedia('(prefers-reduced-motion: reduce)').matches)return;const star=await loadImage(active[0].sparkle.texture);if(turn!==generation)return;let last=performance.now(),particles=[];function tick(now){if(turn!==generation)return;const dt=Math.min(.1,(now-last)/1000);last=now;if(!document.hidden){paint();particles=particles.filter(p=>(p.life-=dt)>0);for(const p of active){const s=p.sparkle;if(Math.random()<dt*s.rate&&particles.length<s.count)particles.push({x:w*.5+(Math.random()-.5)*w*.35,y:h*.45+(Math.random()-.5)*h*.25,life:s.life*(.7+Math.random()*.6),size:s.size*(.6+Math.random()*.8),max:s.life});}output.save();output.globalCompositeOperation='lighter';for(const p of particles){const ratio=Math.min(1,p.life/p.max),size=p.size*ratio*scale;output.globalAlpha=.9*Math.min(1,ratio/.3);output.drawImage(star,p.x*scale-size/2,p.y*scale-size/2,size,size);}output.restore();}animation=requestAnimationFrame(tick);}animation=requestAnimationFrame(tick);}
+export async function drawItem(target,d,item,color,level,shoe){
+ const token=Symbol();target.renderToken=token;
+ const [t,feet]=await Promise.all([loadTexture(color.image),shoe?loadImage(shoe.image):null]);if(target.renderToken!==token)return;
+ const body=canvas(t.width,t.height);body.getContext('2d').putImageData(new ImageData(itemOutline(t,preset(d,item,level)),t.width,t.height),0,0);
+ const full=canvas(t.width,t.height),x=full.getContext('2d',{willReadFrequently:true});if(feet)x.drawImage(feet,0,0);x.drawImage(body,0,0);
+ const bytes=x.getImageData(0,0,t.width,t.height).data;let left=t.width,top=t.height,right=-1,bottom=-1;
+ for(let y=0;y<t.height;y++)for(let xx=0;xx<t.width;xx++)if(bytes[(y*t.width+xx)*4+3]){left=Math.min(left,xx);right=Math.max(right,xx);top=Math.min(top,y);bottom=Math.max(bottom,y);}
+ target.width=200;target.height=180;const out=target.getContext('2d');out.imageSmoothingEnabled=false;
+ if(right>=left){const w=right-left+1,h=bottom-top+1,scale=Math.min(160/w,150/h,3);out.drawImage(full,left,top,w,h,(200-w*scale)/2,(180-h*scale)/2,w*scale,h*scale);}
+}
+let generation=0,stopAnimation=()=>{};
+export async function drawCharacter(target,d,m,ch){
+ const turn=++generation;stopAnimation();const paths=layers(d,m,ch),shown=new Map(),items=new Map();
+ for(const slot of ['body','weapon']){const worn=ch.worn[ch.gender][slot];if(!worn)continue;const item=d.items.find(i=>i.id===worn.id),p=preset(d,item,worn.level),path=slot==='weapon'?m.gender_equipment[item.id][ch.gender]:m.equipment[item.id][worn.color],index=paths.indexOf(path);if(p?.enabled&&index>=0){shown.set(index,p);items.set(index,item);}}
+ const [images,bg,body]=await Promise.all([Promise.all(paths.map(loadTexture)),loadImage('backgrounds/'+ch.background+'.webp'),loadTexture(m.genders[ch.gender].body)]);if(turn!==generation)return;
+ const [w,h]=m.size,frame=canvas(w,h),ctx=frame.getContext('2d',{willReadFrequently:true}),output=target.getContext('2d');
+ ctx.drawImage(bg,Math.floor((bg.width-w)/2),Math.floor((bg.height-h)/2),w,h,0,0,w,h);
+ const background=texture(w,h,ctx.getImageData(0,0,w,h).data),base=compose(images,shown,background);
+ const paint=rgb=>{ctx.putImageData(new ImageData(rgba(rgb,w,h),w,h),0,0);output.imageSmoothingEnabled=false;output.drawImage(frame,0,0,target.width,target.height);};paint(base);
+ const emitters=[];
+ for(const [index,p]of shown){if(!p.sparkle?.enabled)continue;const segment=p.kind==='weapon'?weaponSegment(images[index],body,items.get(index).weapon_type):null;if(p.kind==='weapon'&&!segment)continue;emitters.push({emitter:new Sparkles(p.sparkle,[0,0,w,h],segment),star:await loadTexture(p.sparkle.texture),mask:visibility(images,index)});}
+ if(turn!==generation||!emitters.length)return;
+ const scene=target.parentElement,motion=matchMedia('(prefers-reduced-motion: reduce)');let animation=0,last=0,skipped=false,observer;
+ const active=()=>turn===generation&&!document.hidden&&!motion.matches&&!skipped;
+ function tick(now){animation=0;if(!active())return;const dt=Math.min(.1,(now-last)/1000);last=now;const rgb=base.slice();for(const {emitter,star,mask}of emitters){emitter.step(dt);emitter.draw(rgb,w,h,star,mask);}paint(rgb);animation=requestAnimationFrame(tick);}
+ function sync(){cancelAnimationFrame(animation);animation=0;if(motion.matches)paint(base);if(active()){last=performance.now();animation=requestAnimationFrame(tick);}}
+ const onSkip=event=>{skipped=event.skipped;sync();};scene.addEventListener('contentvisibilityautostatechange',onSkip);
+ if(!('oncontentvisibilityautostatechange' in scene)&&'IntersectionObserver' in window){observer=new IntersectionObserver(entries=>{skipped=!entries[0].isIntersecting;sync();},{rootMargin:'200px'});observer.observe(scene);}
+ document.addEventListener('visibilitychange',sync);motion.addEventListener('change',sync);
+ stopAnimation=()=>{cancelAnimationFrame(animation);scene.removeEventListener('contentvisibilityautostatechange',onSkip);document.removeEventListener('visibilitychange',sync);motion.removeEventListener('change',sync);observer?.disconnect();};sync();
+}

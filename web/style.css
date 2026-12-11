@@ -18,3 +18,4 @@
 .godinavi-promo a:hover{background:#705b3d}
 @media(max-width:700px){.godinavi-promo{align-items:stretch;flex-direction:column;gap:.5rem;padding:.65rem}.godinavi-promo>div{display:block}.godinavi-promo strong{display:block;margin-bottom:.2rem}.godinavi-promo a{text-align:center}}
 }
+.scene{content-visibility:auto;contain-intrinsic-size:auto none auto 360px}
