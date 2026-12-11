@@ -33,7 +33,7 @@ python scripts/import-data.py /absolute/path/to/godimap
 
 ## 배포
 
-`.openai/hosting.json`의 Sites 프로젝트와 `dist` 정적 출력을 사용합니다. 소스 변경 후 테스트와 빌드를 실행하고 Sites 소스 동기화·패키징·배포 절차를 따릅니다. 비밀키 또는 로그인은 필요하지 않습니다.
+[GitHub Pages](https://gd-fandev.github.io/godius-equipment-index/)에 배포합니다. `main`에 푸시하면 `.github/workflows/pages.yml`이 테스트와 빌드를 실행하고 `dist`를 공개합니다. 저장소 Settings → Pages의 Source는 GitHub Actions입니다. 별도 호스팅 서비스나 배포 비밀키는 필요하지 않습니다.
 
 ## 라이선스
 
