@@ -34,7 +34,8 @@ function renderFilters(){
  const tiers=g==='defense'?[]:['all',...(g==='accessory'?[]:['0']),'1','2','3',...(g==='shield'?[]:['4'])];
  radios('tier',tiers.map(v=>[v,v==='all'?t('all'):tierText({tier:+v})]),filters.tier,v=>changeFilter('tier',v),t('tier'));
  $('weapon-filter').hidden=g!=='weapon';const types=[...new Set(data.items.filter(i=>i.category==='weapon').map(i=>({'3':'2','5':'4'}[i.weapon_type]||i.weapon_type)))];
- options($('weapon'),[['all',t('all')],...types.map(type=>[type,type==='2'?pick(['도끼','斧','Axe','斧']):type==='4'?pick(['둔기','鈍器','Blunt weapon','鈍器']):categoryName(data.items.find(i=>i.category==='weapon'&&i.weapon_type===type))])],filters.weapon);
+ const typeLabels={'2':['도끼','斧','Axe','斧'],'4':['둔기','鈍器','Blunt weapon','鈍器'],'31':['지팡이','杖','Staff','法杖'],'54':['악기','楽器','Instrument','樂器'],'11':['화염마법','炎魔法','Fire magic','火焰魔法'],'19':['냉동마법','氷魔法','Ice magic','冰凍魔法']};
+ options($('weapon'),[['all',t('all')],...types.map(type=>[type,typeLabels[type]?pick(typeLabels[type]):categoryName(data.items.find(i=>i.category==='weapon'&&i.weapon_type===type))])],filters.weapon);
  const sorts=g==='weapon'||g==='shield'?pick([['차수 낮은순','차수 높은순'],['次数昇順','次数降順'],['Tier: low to high','Tier: high to low'],['階級升序','階級降序']]):g==='accessory'?pick([['기본순','역순'],['標準順','逆順'],['Default order','Reverse order'],['預設順序','反向順序']]):[t('sort_level_asc'),t('sort_level_desc')];
  options($('sort'),[['level_asc',sorts[0]],['level_desc',sorts[1]],['name',t('sort_name')]],filters.sort);
  radios('shoe-mode',filters.category==='shoes'?[['clothing',pick(['옷 염색','服の染色','Clothing dye','服裝染色'])],['shoe',pick(['신발 염색','靴の染色','Shoe dye','鞋子染色'])]]:[],filters.shoeMode,v=>{filters.shoeMode=v;filters.color='0';persist();renderFilters();applyGlobalColor();renderList();},t('color'));
