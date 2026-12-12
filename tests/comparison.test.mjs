@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {comparisonItems} from '../web/comparison.js';
+const data=JSON.parse(readFileSync(new URL('../data/catalog.json',import.meta.url)));
+test('weapon comparison filters tier and type independently of catalog',()=>{const selected=data.items.find(i=>i.category==='weapon');for(const tier of [0,1,2,3,4]){const items=comparisonItems(data,selected,{tier:String(tier)});assert.ok(items.length);assert.ok(items.every(i=>i.category==='weapon'&&i.tier===tier));}const sample=data.items.find(i=>i.category==='weapon'&&i.tier===2);assert.ok(comparisonItems(data,selected,{tier:'2',weapon:sample.weapon_type}).every(i=>i.weapon_type===sample.weapon_type&&i.tier===2));});
+test('body comparison permits clothes and armor but follows selected gender',()=>{for(const gender of ['male','female']){const selected=data.items.find(i=>i.category==='armor'&&i.gender===gender);for(const category of ['armor','clothes']){const items=comparisonItems(data,selected,{category});assert.ok(items.length);assert.ok(items.every(i=>i.category===category&&[gender,'unisex'].includes(i.gender)));}}});
+test('shoes and shields stay in their comparison category',()=>{for(const category of ['shoes','shield']){const selected=data.items.find(i=>i.category===category);const items=comparisonItems(data,selected);assert.ok(items.length);assert.ok(items.every(i=>i.category===category));if(category==='shoes')assert.ok(items.every(i=>[selected.gender,'unisex'].includes(i.gender)));else assert.ok(comparisonItems(data,selected,{tier:'3'}).every(i=>i.tier===3));}});
