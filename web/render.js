@@ -26,6 +26,9 @@ export async function drawCharacter(target,d,m,ch){
  const [w,h]=m.size,frame=canvas(w,h),ctx=frame.getContext('2d',{willReadFrequently:true}),output=target.getContext('2d');
  const {width:nw,height:nh,left,top,x:cx,y:cy}=sceneLayout(bg.width,bg.height,target.width,target.height,w,h);
  const scene=canvas(nw,nh),sceneCtx=scene.getContext('2d');sceneCtx.drawImage(bg,left,top,nw,nh,0,0,nw,nh);
+ // Mirror the background sample too so that only the character flips on the map.
+ const right=ch.facing==='right';
+ if(right){ctx.translate(w,0);ctx.scale(-1,1);sceneCtx.translate(2*cx+w,0);sceneCtx.scale(-1,1);}
  ctx.drawImage(scene,cx,cy,w,h,0,0,w,h);
  const background=texture(w,h,ctx.getImageData(0,0,w,h).data),base=compose(images,shown,background);
  const paint=rgb=>{ctx.putImageData(new ImageData(rgba(rgb,w,h),w,h),0,0);sceneCtx.drawImage(frame,cx,cy);output.imageSmoothingEnabled=false;output.drawImage(scene,0,0,target.width,target.height);};paint(base);

@@ -8,9 +8,36 @@ export function breakdown(d,i,state={}){const base=i.stats||{},own=enhanced(d,i,
 export function durability(i,state={}){if(i.durability==null||['shoes','outfit','ring','necklace'].includes(i.category))return null;const b=i.durability;let bonus=state.durable&&i.category==='clothes'&&i.durability_enhanceable?Math.floor(b/2):0;if(i.category==='weapon'&&i.tier>=1&&String(i.weapon_type)!=='54')bonus=b*(Math.max(1,Math.min(5,state.multiplier||1))-1);return{base:b,bonus,total:b+bonus};}
 export function filterItems(d,{query='',category='all',gender='all',tier='all',weapon='all',sort='level_asc',locale='ko',favorites=null}={}){const q=query.trim().toLocaleLowerCase();const result=d.items.filter(i=>(!q||[i.id,...Object.values(i.name)].some(n=>n.toLocaleLowerCase().includes(q)))&&(category==='all'||(category==='defense'?['armor','clothes','shoes','outfit'].includes(i.category):category==='accessory'?['ring','necklace'].includes(i.category):category===i.category))&&(gender==='all'||[gender,'unisex'].includes(i.gender))&&(tier==='all'||String(i.tier)===tier)&&(weapon==='all'||String(i.weapon_type)===weapon)&&(!favorites||favorites.includes(i.id)));const level=i=>['shoes','outfit','shield','weapon','ring','necklace'].includes(i.category)?i.catalog_order||0:i.required_level||0;return result.sort((a,b)=>{const n=name(a,locale).localeCompare(name(b,locale),locale);return sort==='name'?n:((level(a)-level(b))||n)*(sort==='level_desc'?-1:1);});}
 export const slot=i=>({shoes:'leg',shield:'shield',weapon:'weapon'})[i.category]||'body';
-export const canWear=(m,i)=>!!i&&!(i.category==='weapon'&&i.tier>=4)&&!!m.equipment[i.id];
+export const canWear=(m,i)=>!!i&&!!m.equipment[i.id];
 export function wear(d,m,character,i,color='0',level=0){if(!canWear(m,i))return false;if(i.gender!=='unisex')character.gender=i.gender;const worn=character.worn[character.gender];const s=slot(i);if(s==='weapon'&&!['0','2','4'].includes(String(i.weapon_type)))delete worn.shield;if(s==='shield'&&worn.weapon&&!['0','2','4'].includes(String(d.items.find(x=>x.id===worn.weapon.id)?.weapon_type)))delete worn.weapon;const colors=m.equipment[i.id];worn[s]={id:i.id,color:String(color) in colors?String(color):Object.keys(colors)[0],level:Math.min(steps(d,i).length,Math.max(0,level))};return true;}
 export function shoeColor(shoe,color){const id=(shoe.set_dye_colors||{'0':0,'1':1,'2':2,'3':6,'4':5})[String(color)];return shoe.colors.find(c=>String(c.id)===String(id));}
 export function colorLabels(d,i,l){const base=d.category_color_labels?.[i.category]||d.color_labels;const labels={...(base?.[l]||base?.ko||{})};if(i.category==='shoes'&&i.set_effect&&!['S0-000-19','S1-000-19'].includes(i.id)){const clothing=d.category_color_labels?.armor||d.color_labels;for(const [dye,id]of Object.entries(i.set_dye_colors||{'0':0,'1':1,'2':2,'3':6,'4':5}))if(labels[id]&&(clothing?.[l]||clothing?.ko)?.[dye])labels[id]=(clothing[l]||clothing.ko)[dye];}return{...labels,...(i.color_labels?.[l]||i.color_labels?.ko||{})};}
 export function layers(d,m,ch){const g=ch.gender,b=m.genders[g],w=ch.worn[g],appearance=ch[g],style=b.styles.find(s=>s.id===appearance.style)||b.styles[0],hair=style.colors.find(c=>c.id===appearance.color)||style.colors[0];const result=['leg','body'].map(s=>w[s]?m.equipment[w[s].id][w[s].color]:b[s]);if(!m.covers_hair.includes(w.body?.id))result.push(hair.image);if(w.shield){const p=m.gender_equipment[w.shield.id][g];g==='female'?result.unshift(p):result.push(p);}if(w.weapon){const i=d.items.find(i=>i.id===w.weapon.id),p=m.gender_equipment[i.id][g];i.weapon_type==='54'||(g==='male'&&i.weapon_type!=='27')?result.unshift(p):result.push(p);}return result;}
 export function weight(d,worn){const items=new Map(d.items.map(i=>[i.id,i]));const base=Object.values(worn).reduce((s,w)=>s+(items.get(w.id)?.stats?.weight||0),0);const body=items.get(worn.body?.id);const effect=body?.set_effect;const bonus=['armor','clothes'].includes(body?.category)&&effect?.required_item?.id&&effect.required_item.id===worn.leg?.id?effect.bonuses?.weight||0:0;return{base,bonus,total:base+bonus};}
+
+export function speedStage(shoe,level=0,paired=false){
+ if(shoe?.category!=='shoes')return null;
+ const code=shoe.id.split('-').at(-1);
+ if(code==='18')return 2;
+ if(code==='09')return 4;
+ if(code==='19')return paired?4:0;
+ return shoe.set_effect?Math.max(0,Math.min(4,level)):null;
+}
+export function equipmentStats(d,worn){
+ const total={wc:0,hc:0,ac:0,dc:0};
+ const find=slot=>d.items.find(i=>i.id===worn[slot]?.id);
+ const body=find('body'),shoe=find('leg');
+ const paired=!!shoe&&body?.set_effect?.required_item?.id===shoe.id;
+ function add(stats){
+  for(const [key,value] of Object.entries(stats||{}))
+   if(key!=='move_speed_percent')total[key]=(total[key]||0)+value;
+ }
+ for(const slot of Object.keys(worn)){
+  const item=find(slot);
+  if(item)add(enhanced(d,item,worn[slot].level));
+ }
+ if(paired)add(body.set_effect.bonuses);
+ const speed=speedStage(shoe,worn.leg?.level,paired);
+ if(speed)total.move_speed=speed;
+ return total;
+}
