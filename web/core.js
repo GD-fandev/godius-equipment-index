@@ -12,7 +12,17 @@ export const canWear=(m,i)=>!!i&&!!m.equipment[i.id];
 export function wear(d,m,character,i,color='0',level=0){if(!canWear(m,i))return false;if(i.gender!=='unisex')character.gender=i.gender;const worn=character.worn[character.gender];const s=slot(i);if(s==='weapon'&&!['0','2','4'].includes(String(i.weapon_type)))delete worn.shield;if(s==='shield'&&worn.weapon&&!['0','2','4'].includes(String(d.items.find(x=>x.id===worn.weapon.id)?.weapon_type)))delete worn.weapon;const colors=m.equipment[i.id];worn[s]={id:i.id,color:String(color) in colors?String(color):Object.keys(colors)[0],level:Math.min(steps(d,i).length,Math.max(0,level))};return true;}
 export function shoeColor(shoe,color){const id=(shoe.set_dye_colors||{'0':0,'1':1,'2':2,'3':6,'4':5})[String(color)];return shoe.colors.find(c=>String(c.id)===String(id));}
 export function colorLabels(d,i,l){const base=d.category_color_labels?.[i.category]||d.color_labels;const labels={...(base?.[l]||base?.ko||{})};if(i.category==='shoes'&&i.set_effect&&!['S0-000-19','S1-000-19'].includes(i.id)){const clothing=d.category_color_labels?.armor||d.color_labels;for(const [dye,id]of Object.entries(i.set_dye_colors||{'0':0,'1':1,'2':2,'3':6,'4':5}))if(labels[id]&&(clothing?.[l]||clothing?.ko)?.[dye])labels[id]=(clothing[l]||clothing.ko)[dye];}return{...labels,...(i.color_labels?.[l]||i.color_labels?.ko||{})};}
-export function layers(d,m,ch){const g=ch.gender,b=m.genders[g],w=ch.worn[g],appearance=ch[g],style=b.styles.find(s=>s.id===appearance.style)||b.styles[0],hair=style.colors.find(c=>c.id===appearance.color)||style.colors[0];const result=['leg','body'].map(s=>w[s]?m.equipment[w[s].id][w[s].color]:b[s]);if(!m.covers_hair.includes(w.body?.id))result.push(hair.image);if(w.shield){const p=m.gender_equipment[w.shield.id][g];g==='female'?result.unshift(p):result.push(p);}if(w.weapon){const i=d.items.find(i=>i.id===w.weapon.id),p=m.gender_equipment[i.id][g];i.weapon_type==='54'||(g==='male'&&i.weapon_type!=='27')?result.unshift(p):result.push(p);}return result;}
+// Female Qipao shows its slit facing left. Pure stays closed in both poses.
+export function bodyPath(d,m,ch){
+ const worn=ch.worn[ch.gender].body;
+ if(!worn)return m.genders[ch.gender].body;
+ if(worn.id==='C1-065-01'&&ch.facing!=='right'&&String(worn.color)!=='1'){
+  const item=d.items.find(i=>i.id===worn.id);
+  return item.colors.find(c=>String(c.id)===String(worn.color)).image;
+ }
+ return m.equipment[worn.id][worn.color];
+}
+export function layers(d,m,ch){const g=ch.gender,b=m.genders[g],w=ch.worn[g],appearance=ch[g],style=b.styles.find(s=>s.id===appearance.style)||b.styles[0],hair=style.colors.find(c=>c.id===appearance.color)||style.colors[0];const result=[w.leg?m.equipment[w.leg.id][w.leg.color]:b.leg,bodyPath(d,m,ch)];if(!m.covers_hair.includes(w.body?.id))result.push(hair.image);if(w.shield){const p=m.gender_equipment[w.shield.id][g];g==='female'?result.unshift(p):result.push(p);}if(w.weapon){const i=d.items.find(i=>i.id===w.weapon.id),p=m.gender_equipment[i.id][g];i.weapon_type==='54'||(g==='male'&&i.weapon_type!=='27')?result.unshift(p):result.push(p);}return result;}
 export function weight(d,worn){const items=new Map(d.items.map(i=>[i.id,i]));const base=Object.values(worn).reduce((s,w)=>s+(items.get(w.id)?.stats?.weight||0),0);const body=items.get(worn.body?.id);const effect=body?.set_effect;const bonus=['armor','clothes'].includes(body?.category)&&effect?.required_item?.id&&effect.required_item.id===worn.leg?.id?effect.bonuses?.weight||0:0;return{base,bonus,total:base+bonus};}
 
 export function speedStage(shoe,level=0,paired=false){

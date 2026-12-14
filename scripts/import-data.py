@@ -13,11 +13,6 @@ clean['items']=[{k:i[k] for k in fields if k in i} for i in catalog['items']]
 for kind in clean['enhancement'].get('visual_effects',{}).values():
     for preset in kind.values():preset.pop('source',None)
 character=json.loads((src/'character_preview.json').read_text(encoding='utf-8'))
-# Qipao's asymmetric hem differs between preview frame 4 and catalog frame 7.
-# The catalog layer already uses the same front-left pivot and canvas size.
-for item in clean['items']:
-    if item['id'] in ('C0-065-01','C1-065-01'):
-        character['equipment'][item['id']]={str(c['id']):c['image'] for c in item['colors']}
 for gender in character['genders'].values():
     gender['styles']=[s for s in gender['styles'] if int(s['id']) in {*range(27),*range(30,46)}]
 texts=next(ast.literal_eval(n.value) for n in ast.parse((root/'source/godinavi/armor_catalog_ui.py').read_text(encoding='utf-8')).body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='TEXTS' for t in n.targets))

@@ -36,13 +36,17 @@ test('worn totals count enhancements and matching bonuses once',()=>{
  assert.equal(stats.move_speed,3);
  assert.equal(stats.weight,C.weight(d,worn).total);
 });
-test('asymmetric Qipao hem follows the catalog for both genders and every dye',()=>{
- for(const gender of ['male','female']){
-  const item=d.items.find(i=>i.name.ko==='치파오'&&i.gender===gender);
-  const ch={gender,[gender]:{style:'0',color:'0'},worn:{[gender]:{}}};
-  for(const color of item.colors){
-   assert.ok(C.wear(d,m,ch,item,color.id));
-   assert.ok(C.layers(d,m,ch).includes(color.image));
+test('female Qipao slit is left-only except Pure, closed on both sides',()=>{
+ const item=d.items.find(i=>i.id==='C1-065-01');
+ const ch={gender:'female',female:{style:'0',color:'0'},worn:{female:{}}};
+ for(const color of item.colors){
+  assert.ok(C.wear(d,m,ch,item,color.id,9));
+  const closed=m.equipment[item.id][color.id];
+  assert.notEqual(closed,color.image);
+  for(const facing of ['left','right','left']){
+   ch.facing=facing;
+   const open=facing==='left'&&String(color.id)!=='1';
+   assert.ok(C.layers(d,m,ch).includes(open?color.image:closed));
   }
  }
 });

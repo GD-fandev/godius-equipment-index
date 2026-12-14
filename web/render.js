@@ -1,12 +1,39 @@
-import {layers,canEnhance} from './core.js';
+import {layers,canEnhance,bodyPath} from './core.js';
 import {texture,rgba,compose,itemOutline,visibility,weaponSegment,Sparkles} from './effects.js';
 import {sceneLayout} from './scene.js';
 const cache=new Map(),textures=new Map();
 export const asset=p=>'data/'+p;
 export function loadImage(path){if(!cache.has(path))cache.set(path,new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>{cache.delete(path);reject(new Error('Image unavailable'));};img.src=asset(path);}));return cache.get(path);}
 const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
+// Pure has a slit only in inventory, never in the worn layer. Keep its own
+// embroidery, using Royal only for the shared slit trim, leg and silhouette.
+async function catalogPixels(path,image){
+ if(path!=='images/body/female/37/color_1.webp')return pixels(image);
+ const royal=await loadImage('images/body/female/37/color_4.webp');
+ const surface=canvas(image.width,image.height),ctx=surface.getContext('2d',{willReadFrequently:true});
+ ctx.drawImage(image,0,0);
+ const pure=ctx.getImageData(0,0,image.width,image.height);
+ ctx.clearRect(0,0,image.width,image.height);
+ ctx.drawImage(royal,0,0);
+ const edge=ctx.getImageData(0,0,image.width,image.height).data;
+ const result=pure.data.slice(),offset=(x,y)=>(y*image.width+x)*4;
+ for(let y=59;y<=80;y++){
+  const slit=y<66?68:69;
+  for(let x=61;x<=75;x++){
+   const k=offset(x,y);
+   if(x>=slit||!edge[k+3]||edge[k]===0){
+    result.set(edge.subarray(k,k+4),k);
+   }else if(y>=63){
+    const src=offset(136-x,y);
+    if(pure.data[src+3]&&pure.data[src])result.set(pure.data.subarray(src,src+4),k);
+    else if(!result[k+3]||!result[k])result.set([35,43,43,255],k);
+   }
+  }
+ }
+ return texture(image.width,image.height,result);
+}
 function pixels(image){const c=canvas(image.width,image.height),ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0);return texture(c.width,c.height,ctx.getImageData(0,0,c.width,c.height).data);}
-async function loadTexture(path){if(!textures.has(path))textures.set(path,loadImage(path).then(pixels).catch(error=>{textures.delete(path);throw error;}));return textures.get(path);}
+async function loadTexture(path){if(!textures.has(path))textures.set(path,loadImage(path).then(image=>catalogPixels(path,image)).catch(error=>{textures.delete(path);throw error;}));return textures.get(path);}
 function preset(d,i,level){return canEnhance(i)&&i.category!=='shoes'?d.enhancement.visual_effects?.[i.category==='weapon'?'weapon':'armor']?.[level]:null;}
 export async function drawItem(target,d,item,color,level,shoe,box={width:200,height:180,maxScale:3}){
  const token=Symbol();target.renderToken=token;
@@ -21,7 +48,7 @@ export async function drawItem(target,d,item,color,level,shoe,box={width:200,hei
 let generation=0,stopAnimation=()=>{};
 export async function drawCharacter(target,d,m,ch){
  const turn=++generation;stopAnimation();const paths=layers(d,m,ch),shown=new Map(),items=new Map();
- for(const slot of ['body','weapon']){const worn=ch.worn[ch.gender][slot];if(!worn)continue;const item=d.items.find(i=>i.id===worn.id),p=preset(d,item,worn.level),path=slot==='weapon'?m.gender_equipment[item.id][ch.gender]:m.equipment[item.id][worn.color],index=paths.indexOf(path);if(p?.enabled&&index>=0){shown.set(index,p);items.set(index,item);}}
+ for(const slot of ['body','weapon']){const worn=ch.worn[ch.gender][slot];if(!worn)continue;const item=d.items.find(i=>i.id===worn.id),p=preset(d,item,worn.level),path=slot==='weapon'?m.gender_equipment[item.id][ch.gender]:bodyPath(d,m,ch),index=paths.indexOf(path);if(p?.enabled&&index>=0){shown.set(index,p);items.set(index,item);}}
  const [images,bg,body]=await Promise.all([Promise.all(paths.map(loadTexture)),loadImage('backgrounds/'+ch.background+'.webp'),loadTexture(m.genders[ch.gender].body)]);if(turn!==generation)return;
  const [w,h]=m.size,frame=canvas(w,h),ctx=frame.getContext('2d',{willReadFrequently:true}),output=target.getContext('2d');
  const {width:nw,height:nh,left,top,x:cx,y:cy}=sceneLayout(bg.width,bg.height,target.width,target.height,w,h);
