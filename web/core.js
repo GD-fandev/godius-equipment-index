@@ -9,7 +9,20 @@ export function durability(i,state={}){if(i.durability==null||['shoes','outfit',
 export function filterItems(d,{query='',category='all',gender='all',tier='all',weapon='all',sort='level_asc',locale='ko',favorites=null}={}){const q=query.trim().toLocaleLowerCase();const result=d.items.filter(i=>(!q||[i.id,...Object.values(i.name)].some(n=>n.toLocaleLowerCase().includes(q)))&&(category==='all'||(category==='defense'?['armor','clothes','shoes','outfit'].includes(i.category):category==='accessory'?['ring','necklace'].includes(i.category):category===i.category))&&(gender==='all'||[gender,'unisex'].includes(i.gender))&&(tier==='all'||String(i.tier)===tier)&&(weapon==='all'||String(i.weapon_type)===weapon)&&(!favorites||favorites.includes(i.id)));const level=i=>['shoes','outfit','shield','weapon','ring','necklace'].includes(i.category)?i.catalog_order||0:i.required_level||0;return result.sort((a,b)=>{const n=name(a,locale).localeCompare(name(b,locale),locale);return sort==='name'?n:((level(a)-level(b))||n)*(sort==='level_desc'?-1:1);});}
 export const slot=i=>({shoes:'leg',shield:'shield',weapon:'weapon'})[i.category]||'body';
 export const canWear=(m,i)=>!!i&&!!m.equipment[i.id];
-export function wear(d,m,character,i,color='0',level=0){if(!canWear(m,i))return false;if(i.gender!=='unisex')character.gender=i.gender;const worn=character.worn[character.gender];const s=slot(i);if(s==='weapon'&&!['0','2','4'].includes(String(i.weapon_type)))delete worn.shield;if(s==='shield'&&worn.weapon&&!['0','2','4'].includes(String(d.items.find(x=>x.id===worn.weapon.id)?.weapon_type)))delete worn.weapon;const colors=m.equipment[i.id];worn[s]={id:i.id,color:String(color) in colors?String(color):Object.keys(colors)[0],level:Math.min(steps(d,i).length,Math.max(0,level))};return true;}
+export const skinTypes=['0','1','7','31','54'];
+export function wearSkin(worn,id,type='0'){
+ if(id==null){delete worn.skin;return;}
+ if(!skinTypes.includes(type))type='0';
+ delete worn.weapon;
+ if(type!=='0')delete worn.shield;
+ worn.skin={id,type};
+}
+export function skinPose(type,attack){
+ const index=skinTypes.indexOf(type);
+ const action=attack?(type==='54'?3:index+1):0;
+ return {action,row:type==='54'&&!attack?5:action};
+}
+export function wear(d,m,character,i,color='0',level=0){if(!canWear(m,i))return false;if(i.gender!=='unisex')character.gender=i.gender;const worn=character.worn[character.gender];const s=slot(i);if(s==='weapon'||(s==='shield'&&worn.skin?.type!=='0'))delete worn.skin;if(s==='weapon'&&!['0','2','4'].includes(String(i.weapon_type)))delete worn.shield;if(s==='shield'&&worn.weapon&&!['0','2','4'].includes(String(d.items.find(x=>x.id===worn.weapon.id)?.weapon_type)))delete worn.weapon;const colors=m.equipment[i.id];worn[s]={id:i.id,color:String(color) in colors?String(color):Object.keys(colors)[0],level:Math.min(steps(d,i).length,Math.max(0,level))};return true;}
 export function shoeColor(shoe,color){const id=(shoe.set_dye_colors||{'0':0,'1':1,'2':2,'3':6,'4':5})[String(color)];return shoe.colors.find(c=>String(c.id)===String(id));}
 export function colorLabels(d,i,l){const base=d.category_color_labels?.[i.category]||d.color_labels;const labels={...(base?.[l]||base?.ko||{})};if(i.category==='shoes'&&i.set_effect&&!['S0-000-19','S1-000-19'].includes(i.id)){const clothing=d.category_color_labels?.armor||d.color_labels;for(const [dye,id]of Object.entries(i.set_dye_colors||{'0':0,'1':1,'2':2,'3':6,'4':5}))if(labels[id]&&(clothing?.[l]||clothing?.ko)?.[dye])labels[id]=(clothing[l]||clothing.ko)[dye];}return{...labels,...(i.color_labels?.[l]||i.color_labels?.ko||{})};}
 // Female Qipao shows its slit facing left. Pure stays closed in both poses.
@@ -43,6 +56,7 @@ export function equipmentStats(d,worn){
    if(key!=='move_speed_percent')total[key]=(total[key]||0)+value;
  }
  for(const slot of Object.keys(worn)){
+  if(slot==='skin')continue;
   const item=find(slot);
   if(item)add(enhanced(d,item,worn[slot].level));
  }
@@ -50,4 +64,19 @@ export function equipmentStats(d,worn){
  const speed=speedStage(shoe,worn.leg?.level,paired);
  if(speed)total.move_speed=speed;
  return total;
+}
+
+// MarkSide icon order, indexed by attack-sheet row.
+export const elementalMotions=[9,8,11,10];
+export function elementSheet(d,m,ch){
+ const {skin,weapon}=ch.worn[ch.gender];
+ if(!ch.attack)return null;
+ if(skin){
+  const kind=['0','1','7'].indexOf(skin.type);
+  return kind<0?null:'c'+Number(ch.gender==='female')+skin.id.padStart(2,'0')+'-'+kind;
+ }
+ if(!weapon)return null;
+ const item=d.items.find(i=>i.id===weapon.id);
+ if(!item||['31','54'].includes(String(item.weapon_type)))return null;
+ return m.poses.paths[m.gender_equipment[weapon.id][ch.gender]];
 }

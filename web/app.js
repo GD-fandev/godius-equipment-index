@@ -1,3 +1,4 @@
+import {watchHolidays} from './winter.js';
 import {comparisonItems,comparisonContext} from './comparison.js';
 import * as C from './core.js';
 import {asset,drawItem,drawCharacter} from './render.js';
@@ -21,7 +22,7 @@ const n=i=>C.name(i,locale),f=(i,k)=>C.field(i,k,locale),pick=values=>values[loc
 const state=i=>{if(!states.has(i.id))states.set(i.id,{color:String(i.colors[0]?.id??0),level:0,shoeLevel:0,set:false,durable:false,multiplier:1});return states.get(i.id);};
 const group=()=>['armor','clothes','shoes','outfit'].includes(filters.category)?'defense':['accessory','ring','necklace'].includes(filters.category)?'accessory':filters.category;
 const stageText=v=>v?pick([v+'단계',v+'段階','Stage '+v,v+'階']):'—';
-const metric=k=>['ac','dc','wc','hc'].includes(k)?k.toUpperCase():t(k==='move_speed_percent'?'move_speed':k);
+const metric=k=>k==='max_mp'?pick(['최대 MP','最大MP','Max MP','最大MP']):['ac','dc','wc','hc'].includes(k)?k.toUpperCase():t(k==='move_speed_percent'?'move_speed':k);
 function persist(){try{localStorage.setItem('godius-equipment-v1',JSON.stringify({locale,character:ch,filters}));}catch{}}
 function options(node,entries,value){node.replaceChildren(...entries.map(([v,label])=>{const o=el('option',label);o.value=v;return o;}));node.value=value;if(node.selectedIndex<0)node.selectedIndex=0;}
 function tierText(i){return !i.tier?t('normal'):pick([`${i.tier}차`,`${i.tier}次`,`Tier ${i.tier}`,`${i.tier}階`]);}
@@ -30,11 +31,12 @@ function metadata(i,short=false){return `${categoryName(i)} · ${i.tier!=null?ti
 function radios(id,entries,value,onchange,label){const box=$(id);box.replaceChildren();box.hidden=!entries.length;box.setAttribute('role','group');box.setAttribute('aria-label',label);for(const [v,text]of entries){const l=el('label',null,'radio'),input=el('input');input.type='radio';input.name=id;input.value=v;input.checked=v===value;input.addEventListener('change',()=>onchange(v));l.append(input,el('span',text));box.append(l);}}
 function changeFilter(key,value){filters[key]=value;persist();renderFilters();renderList();}
 function renderFilters(){
- const g=group();$('categories').replaceChildren(...['defense','weapon','shield','accessory'].map((k,index)=>{const b=button(w(index),()=>{filters.category=k==='defense'?'armor':k;filters.tier='all';filters.weapon='all';filters.color='0';comparisonError='';persist();renderFilters();applyGlobalColor();renderList();});b.setAttribute('aria-pressed',String(g===k));return b;}));
+ const g=group();$('categories').replaceChildren(...['defense','weapon','shield','accessory','skin'].map((k,index)=>{const b=button(k==='skin'?pick(['외형','外見','Skins','外觀']):w(index),()=>{filters.category=k==='defense'?'armor':k;filters.tier='all';filters.weapon='all';filters.color='0';comparisonError='';persist();renderFilters();applyGlobalColor();renderList();});b.setAttribute('aria-pressed',String(g===k));return b;}));
  const kinds=g==='defense'?['armor','clothes','shoes','outfit']:g==='accessory'?['accessory','ring','necklace']:[];
  radios('kind',kinds.map(k=>[k,k==='accessory'?t('all'):t(k)]),filters.category,v=>{filters.category=v;filters.color='0';persist();renderFilters();applyGlobalColor();renderList();},w(14));
  radios('filter-gender',g==='defense'?['all','male','female'].map(k=>[k,t(k)]):[],filters.gender,v=>changeFilter('gender',v),t('gender'));
- const tiers=g==='defense'?[]:['all',...(g==='accessory'?[]:['0']),'1','2','3',...(g==='shield'?[]:['4'])];
+ $('sort').parentElement.hidden=g==='skin';
+ const tiers=g==='defense'||g==='skin'?[]:['all',...(g==='accessory'?[]:['0']),'1','2','3',...(g==='shield'?[]:['4'])];
  radios('tier',tiers.map(v=>[v,v==='all'?t('all'):tierText({tier:+v})]),filters.tier,v=>changeFilter('tier',v),t('tier'));
  $('weapon-filter').hidden=g!=='weapon';const types=[...new Set(data.items.filter(i=>i.category==='weapon').map(i=>({'3':'2','5':'4'}[i.weapon_type]||i.weapon_type)))];
  const typeLabels={'2':['도끼','斧','Axe','斧'],'4':['둔기','鈍器','Blunt weapon','鈍器'],'31':['지팡이','杖','Staff','法杖'],'54':['악기','楽器','Instrument','樂器'],'11':['화염마법','炎魔法','Fire magic','火焰魔法'],'19':['냉동마법','氷魔法','Ice magic','冰凍魔法']};
@@ -49,15 +51,57 @@ function renderFilters(){
 }
 function applyGlobalColor(){for(const i of data.items.filter(i=>i.category===filters.category)){let color=filters.color;if(i.category==='shoes'){const clothing=!!i.set_effect&&!['S0-000-19','S1-000-19'].includes(i.id);if(clothing!==(filters.shoeMode==='clothing'))continue;if(clothing)color=String(C.shoeColor(i,color)?.id??0);}state(i).color=i.colors.some(c=>String(c.id)===color)?color:String(i.colors[0].id);}}
 const promo={ko:['이 장비도감은 ','가디내비','의 기능 중 하나입니다.'],ja:['この装備図鑑は、','ガディナビ','の機能のひとつです。'],en:['This equipment catalog is one of ',"GodiNavi","’s features."],'zh-TW':['此裝備圖鑑是 ','GodiNavi',' 的功能之一。']};
+function labelOverlay(){
+ const hidden=$('scene-controls').hidden;
+ const toggle=$('toggle-overlay');
+ toggle.setAttribute('aria-expanded',String(!hidden));
+ toggle.setAttribute('aria-label',hidden
+  ?pick(['미리보기 조작 버튼 표시','プレビュー操作を表示','Show preview controls','顯示預覽控制項'])
+  :pick(['미리보기 조작 버튼 숨기기','プレビュー操作を隠す','Hide preview controls','隱藏預覽控制項']));
+}
+$('toggle-overlay').addEventListener('click',()=>{
+ const controls=$('scene-controls');
+ controls.hidden=!controls.hidden;
+ labelOverlay();
+});
 function renderLabels(){
+ labelOverlay();
  document.documentElement.lang=locale;document.title=`Godius · ${t('title')}`;$('title').textContent=t('title');$('language').value=locale;const [before,brand,after]=promo[locale],link=$('promo-link');link.textContent=brand;$('promo-text').replaceChildren(before,link,after);
  for(const [id,text]of Object.entries({'total-heading':pick(['최종 능력치','合計能力値','Total stats','最終能力值']),'save-image':pick(['이미지 저장','画像を保存','Save image','儲存圖片']),'query-label':t('search'),'search-button':t('search'),'sort-label':t('sort'),'color-label':t('color'),'weapon-label':t('weapon'),'fitting-heading':w(6),'reset':wt(0),'character-settings':w(7),'character-title':w(7),'hair-label':w(11),'hair-color-label':w(12),'character-close':t('close'),'comparison-title':w(4),'comparison-hint':wt(1),'clear-compare':w(17),'asset-notice':t('notice'),'worn-heading':pick(['착용 중인 장비','装備中のアイテム','Worn equipment','目前裝備'])}))$(id).textContent=text;
  $('query').placeholder='';document.querySelector('.catalog').setAttribute('aria-label',t('list'));document.querySelector('.detail').setAttribute('aria-label',t('detail'));$('categories').setAttribute('aria-label',w(14));$('background').setAttribute('aria-label',t('background'));$('character').setAttribute('aria-label',w(6));$('wear-selected').textContent=w(10);
  options($('background'),['warehouse','snow','grass','cave','city'].map((v,i)=>[v,t('backgrounds')[i]]),ch.background);
 }
 function itemCanvas(i,s,box,shoe=null){const c=el('canvas');c.setAttribute('role','img');c.setAttribute('aria-label',n(i));const color=i.colors.find(c=>String(c.id)===s.color)||i.colors[0];drawItem(c,data,i,color,s.level,shoe,box).catch(showError);return c;}
-function renderCard(i){const s=state(i),b=button('',event=>select(i,event.ctrlKey||event.metaKey),'item');b.dataset.item=i.id;b.setAttribute('aria-pressed',String(i.id===selected));b.dataset.compared=String(i.id===compared);const art=el('span',null,'list-art');art.append(itemCanvas(i,s,{width:78,height:88,maxScale:1.7}));if(s.level)art.append(el('span','+'+s.level,'enhancement-badge'));b.append(art);const info=el('span',null,'item-info');info.append(el('span',n(i),'item-name'),el('span',metadata(i,true),'item-meta'));if(['ring','necklace'].includes(i.category))info.append(el('span',f(i,'description'),'item-stats'));else{const values=C.enhanced(data,i,s.level);if(values)info.append(el('span',Object.entries(values).filter(([k])=>k!=='attack_speed').map(([k,v])=>metric(k)+' '+v).join('   '),'item-stats'));}b.append(info);b.addEventListener('dblclick',event=>{if(!event.ctrlKey&&!event.metaKey){select(i);equip(i);}});return b;}
-function renderList(){const g=group(),items=C.filterItems(data,{query:$('query').value,category:filters.category,gender:g==='defense'?filters.gender:'all',tier:g==='defense'?'all':filters.tier,weapon:'all',sort:filters.sort,locale}).filter(i=>g!=='weapon'||filters.weapon==='all'||(filters.weapon==='2'?['2','3']:filters.weapon==='4'?['4','5']:[filters.weapon]).includes(i.weapon_type));
+function renderCard(i){const s=state(i),b=button('',event=>select(i,event.ctrlKey||event.metaKey),'item');b.dataset.item=i.id;b.setAttribute('aria-pressed',String(i.id===selected));b.dataset.compared=String(i.id===compared);const art=el('span',null,'list-art');art.append(itemCanvas(i,s,{width:78,height:88,maxScale:1.7}));if(s.level)art.append(el('span','+'+s.level,'enhancement-badge'));b.append(art);const info=el('span',null,'item-info');info.append(el('span',n(i),'item-name'),el('span',metadata(i,true),'item-meta'));if(['ring','necklace'].includes(i.category))info.append(el('span',f(i,'description'),'item-stats'));else{const values=C.enhanced(data,i,s.level);if(values)info.append(el('span',Object.entries(values).filter(([k])=>k!=='attack_speed').map(([k,v])=>metric(k)+' '+(k==='max_mp'?signed(v):v)).join('   '),'item-stats'));}b.append(info);b.addEventListener('dblclick',event=>{if(!event.ctrlKey&&!event.metaKey){select(i);equip(i);}});return b;}
+function renderSkins(){
+ const query=$('query').value.trim().toLowerCase();
+ const skins=manifest.poses.skins.filter(i=>n(i).toLowerCase().includes(query));
+ const current=manifest.poses.skins.find(i=>i.id===ch.worn[ch.gender].skin?.id);
+ $('count').textContent=t('count').replace('{count}',skins.length);
+ function icon(i,large=false){
+  const img=el('img',null,'skin-icon'+(large?' skin-detail':''));
+  img.src=asset(i.image);img.alt='';return img;
+ }
+ $('items').replaceChildren(...skins.map(i=>{
+  const b=button('',()=>{
+   C.wearSkin(ch.worn[ch.gender],current===i?null:i.id);persist();renderSkins();renderCharacter();
+   $('items').querySelector('[data-skin="'+i.id+'"]')?.focus({preventScroll:true});
+  },'item');
+  b.dataset.skin=i.id;
+  b.setAttribute('aria-pressed',String(i===current));
+  if(i.image)b.append(icon(i));
+  b.append(el('span',n(i),'item-name'));return b;
+ }));
+ if(!skins.length)$('items').append(el('p',t('no_results'),'empty'));
+ $('detail').replaceChildren();
+ if(current)$('detail').append(el('h2',n(current),'detail-name'),icon(current,true));
+ $('wear-selected').disabled=true;
+}
+function renderList(){
+ const skins=group()==='skin';
+ document.querySelector('.comparison').hidden=skins;
+ if(skins)return renderSkins();
+const g=group(),items=C.filterItems(data,{query:$('query').value,category:filters.category,gender:g==='defense'?filters.gender:'all',tier:g==='defense'?'all':filters.tier,weapon:'all',sort:filters.sort,locale}).filter(i=>g!=='weapon'||filters.weapon==='all'||(filters.weapon==='2'?['2','3']:filters.weapon==='4'?['4','5']:[filters.weapon]).includes(i.weapon_type));
  $('count').textContent=t('count').replace('{count}',items.length);if(!items.some(i=>i.id===selected))selected=items[0]?.id;
  if(compared&&(!selected||C.group(data.items.find(i=>i.id===selected))!==C.group(data.items.find(i=>i.id===compared)))){compared=null;comparisonState=null;}
  $('items').replaceChildren(...items.map(renderCard));if(!items.length)$('items').append(el('p',t('no_results'),'empty'));renderDetail();}
@@ -73,7 +117,7 @@ function specs(i,s,scope){const box=el('div',null,'specs'),stats=C.breakdown(dat
  const speed=C.speedStage(shoe,shoe===i?s.level:s.shoeLevel,s.set);
  const metrics=i.category==='weapon'?['wc','hc','attack_speed','weight']:['ac','dc','weight'];if(speed!=null)metrics.splice(metrics.indexOf('weight'),0,'move_speed');for(const key of Object.keys(stats.total))if(key!=='move_speed_percent'&&!metrics.includes(key)&&stats.total[key])metrics.push(key);
  const table=el('table',null,'stats');table.setAttribute('aria-label',n(i)+' '+w(4));const body=el('tbody'),ref=scope==='other'?C.breakdown(data,data.items.find(x=>x.id===selected),state(data.items.find(x=>x.id===selected)))?.total:null;
- for(const key of metrics){const value=key==='move_speed'?speed:stats.total[key]||0,row=el('tr'),th=el('th',metric(key)),td=el('td',key==='move_speed'?stageText(value):key==='attack_speed'?['—','I','II'][Math.min(2,value)]:String(value));th.scope='row';if(['ac','dc','weight','wc','hc'].includes(key)){const formula=el('span',null,'formula'),base=stats.base[key]||0;formula.append(' (',el('span',String(base),'base'),el('span',signed((stats.own[key]||0)-base),'upgrade'));if(s.set&&stats.shoe){const shoeBase=stats.shoe.stats?.[key]||0;formula.append(el('span',signed(shoeBase),'shoe-base'),el('span',signed((stats.shoes[key]||0)-shoeBase),'shoe-upgrade'));}if(stats.bonus[key])formula.append(el('span',signed(stats.bonus[key]),'set-bonus'));formula.append(')');td.append(formula);}if(key==='move_speed'&&!speed&&shoe.set_effect?.bonuses?.move_speed_percent)td.append(el('span',pick([' (세트 시 4단계)',' (セット時4段階)',' (Stage 4 with set)',' (套裝時4階)']),'set-bonus'));
+ for(const key of metrics){const value=key==='move_speed'?speed:stats.total[key]||0,row=el('tr'),th=el('th',metric(key)),td=el('td',key==='move_speed'?stageText(value):key==='attack_speed'?['—','I','II'][Math.min(2,value)]:key==='max_mp'?signed(value):String(value));th.scope='row';if(['ac','dc','weight','wc','hc'].includes(key)){const formula=el('span',null,'formula'),base=stats.base[key]||0;formula.append(' (',el('span',String(base),'base'),el('span',signed((stats.own[key]||0)-base),'upgrade'));if(s.set&&stats.shoe){const shoeBase=stats.shoe.stats?.[key]||0;formula.append(el('span',signed(shoeBase),'shoe-base'),el('span',signed((stats.shoes[key]||0)-shoeBase),'shoe-upgrade'));}if(stats.bonus[key])formula.append(el('span',signed(stats.bonus[key]),'set-bonus'));formula.append(')');td.append(formula);}if(key==='move_speed'&&!speed&&shoe.set_effect?.bonuses?.move_speed_percent)td.append(el('span',pick([' (세트 시 4단계)',' (セット時4段階)',' (Stage 4 with set)',' (套裝時4階)']),'set-bonus'));
  if(ref&&key!=='move_speed'&&value!==(ref[key]||0)){const delta=value-(ref[key]||0),good=key==='weight'?delta<0:delta>0;td.append(el('span',' '+signed(delta),good?'delta positive':'delta negative'));}row.append(th,td);body.append(row);}table.append(body);box.append(table);}
  const dur=C.durability(i,s);if(dur){const row=el('div',null,'durability');row.append(el('span',pick(['내구','耐久','Durability','耐久'])+' '+(dur.base===0?'∞':`${dur.total} (${dur.base}+${dur.bonus})`)));if(i.category==='clothes'&&i.durability_enhanceable)row.append(check(t('durable'),s.durable,v=>{s.durable=v;refresh(i,scope);},scope+'-durable'));if(i.category==='weapon'&&i.tier>=1&&i.weapon_type!=='54')row.append(selectControl('',[1,2,3,4,5].map(v=>[String(v),v+pick(['배','倍','×','倍'])]),String(s.multiplier),v=>{s.multiplier=+v;refresh(i,scope);}));box.append(row);}
  if(C.steps(data,i).length)box.append(stepper(i,s,scope));if(s.set&&stats?.shoe){const row=el('div',null,'shoe-enhancement');row.append(el('span',n(stats.shoe)),stepper(i,s,scope,'shoeLevel'));box.append(row);}return box;}
@@ -99,37 +143,99 @@ function comparePicker(i){
  add('item',pick(['아이템명','アイテム名','Item','道具名稱']),[['',candidates.length?t('compare'):t('noCompare')],...candidates.map(x=>[x.id,n(x)])],compared||'',id=>{if(id)select(data.items.find(x=>x.id===id),true,true);else{compared=null;comparisonState=null;renderDetail();}});
  row.lastElementChild.className='compare-item-field';return row;
 }
-function renderDetail(){const focused=document.activeElement?.dataset.control;const i=data.items.find(x=>x.id===selected);$('detail').replaceChildren();$('comparison-columns').replaceChildren();$('comparison-error').textContent=comparisonError;$('clear-compare').hidden=!compared;$('wear-selected').disabled=!i||!C.canWear(manifest,i);
+function renderDetail(){if(group()==='skin')return renderSkins();const focused=document.activeElement?.dataset.control;const i=data.items.find(x=>x.id===selected);$('detail').replaceChildren();$('comparison-columns').replaceChildren();$('comparison-error').textContent=comparisonError;$('clear-compare').hidden=!compared;$('wear-selected').disabled=!i||!C.canWear(manifest,i);
  if(i){$('detail').append(detailCard(i));if(i.paired_accessory_id){const pair=data.items.find(x=>x.id===i.paired_accessory_id);if(pair){const box=el('article',null,'accessory-pair');box.append(el('h3',pick(['세트 액세서리','セットアクセサリー','Set accessory','套裝飾品'])),itemCanvas(pair,state(pair),{width:108,height:112,maxScale:3}),el('h2',n(pair),'detail-name'),el('p',f(pair,'description')+(f(i,'set_description')?'\n\n'+t('set')+'\n'+f(i,'set_description').replace(/^[()（） ]+|[()（） ]+$/g,''):''),'description'));$('detail').append(box);}}}
  const picker=i?comparePicker(i):null;const other=data.items.find(x=>x.id===compared);$('clear-compare').hidden=!compared;for(const [index,item,s]of [[0,i,i?state(i):null],[1,other,comparisonState]]){const box=el('article',null,'comparison-box'),header=el('div',null,'comparison-box-heading');header.append(el('h3',wt(2+index)));if(index&&picker)header.append(picker);if(!index&&item?.set_effect)header.append(setCheck(item,s,'selected'));box.append(header);if(index&&item?.set_effect){const setRow=el('div',null,'set-row');setRow.append(setCheck(item,s,'other'));box.append(setRow);}box.append(el('h3',item?n(item):'—','comparison-name'));if(item&&s){box.append(specs(item,s,index?'other':'selected'));if(['ring','necklace'].includes(item.category))box.append(el('p',f(item,'description'),'description'));}$('comparison-columns').append(box);}
  if(focused){const next=document.querySelector(`[data-control="${focused}"]`);if(next&&!next.disabled)next.focus({preventScroll:true});}}
 function equip(i){const s=state(i);if(C.wear(data,manifest,ch,i,s.color,s.level)){if(s.set){const shoe=C.breakdown(data,i,s)?.shoe,c=shoe?C.shoeColor(shoe,s.color):null;if(c)C.wear(data,manifest,ch,shoe,c.id,s.shoeLevel);}persist();renderCharacter();}}
 function appearance(){const styles=manifest.genders[ch.gender].styles,saved=ch[ch.gender],style=styles.find(s=>s.id===saved.style)||styles[0];saved.style=style.id;const color=style.colors.find(c=>c.id===saved.color)||style.colors[0];saved.color=color.id;return{styles,style,color};}
-function renderCharacter(){if(!manifest)return;appearance();$('gender-toggle').textContent=w(ch.gender==='male'?8:9);const turn=++characterTurn;$('save-image').disabled=true;drawCharacter($('character'),data,manifest,ch).then(()=>{if(turn===characterTurn)$('save-image').disabled=false;}).catch(showError);const worn=ch.worn[ch.gender];$('worn').replaceChildren(...['body','leg','weapon','shield'].map(slot=>{const entry=worn[slot],i=entry?data.items.find(x=>x.id===entry.id):null;let text=i?n(i)+(entry.level?' +'+entry.level:''):'';if(i?.colors.length>1){const color=C.colorLabels(data,i,locale)[entry.color];if(color)text+=' · '+color;}return el('li',text);}));const stats=C.equipmentStats(data,worn),list=$('totals');
+const directions=['nw','left','right','ne'];
+for(const pose of ['idle','attack'])$(pose).addEventListener('click',()=>{
+ ch.attack=pose==='attack';persist();renderCharacter();
+});
+function renderSkinTypes(){
+ const worn=ch.worn[ch.gender],bar=$('skin-types');
+ bar.hidden=!worn.skin;
+ if(!worn.skin)return;
+ const names=pick([['한손','양손','창','지팡이','악기'],['片手','両手','槍','杖','楽器'],['1H','2H','Spear','Staff','Music'],['單手','雙手','槍','法杖','樂器']]);
+ C.skinTypes.forEach((type,index)=>{
+  let b=bar.children[index];
+  if(!b){
+   b=button('',()=>{
+    const current=ch.worn[ch.gender];
+    C.wearSkin(current,current.skin.id,type);
+    persist();renderCharacter();
+   });
+   bar.append(b);
+  }
+  b.textContent=names[index];
+  b.setAttribute('aria-pressed',String(worn.skin.type===type));
+ });
+}
+function renderElements(){
+ const bar=$('elements');
+ bar.hidden=!C.elementSheet(data,manifest,ch);
+ if(bar.hidden)return;
+ const names=pick([['화염','냉동','중성','신성'],['火炎','冷凍','中性','神聖'],['Fire','Ice','Neutral','Holy'],['火焰','冰凍','中性','神聖']]);
+ C.elementalMotions.forEach((motion,index)=>{
+  let b=bar.children[index];
+  if(!b){
+   b=button('',()=>{
+    ch.element=ch.element===motion?null:motion;
+    persist();renderCharacter();
+   });
+   const img=el('img');
+   img.alt='';
+   img.src=asset('poses/elements/'+motion+'.png');
+   b.append(img);
+   bar.append(b);
+  }
+  b.setAttribute('aria-label',names[index]);
+  b.setAttribute('aria-pressed',String(ch.element===motion));
+ });
+}
+function renderCharacter(){
+ if(manifest)renderElements();
+ renderSkinTypes();
+ $('idle').textContent=pick(['대기','待機','Idle','待機']);
+ $('attack').textContent=pick(['공격','攻撃','Attack','攻擊']);
+ $('idle').setAttribute('aria-pressed',String(!ch.attack));
+ $('attack').setAttribute('aria-pressed',String(!!ch.attack));
+if(!manifest)return;appearance();$('gender-toggle').textContent=w(ch.gender==='male'?8:9);const turn=++characterTurn;$('save-image').disabled=true;drawCharacter($('character'),data,manifest,ch).then(()=>{if(turn===characterTurn)$('save-image').disabled=false;}).catch(showError);const worn=ch.worn[ch.gender];$('worn').replaceChildren(...['body','leg','weapon','shield'].map(slot=>{if(slot==='weapon'&&worn.skin)return el('li',n(manifest.poses.skins.find(i=>i.id===worn.skin.id)));const entry=worn[slot],i=entry?data.items.find(x=>x.id===entry.id):null;let text=i?n(i)+(entry.level?' +'+entry.level:''):'';if(i?.colors.length>1){const color=C.colorLabels(data,i,locale)[entry.color];if(color)text+=' · '+color;}return el('li',text);}));const stats=C.equipmentStats(data,worn),list=$('totals');
  list.replaceChildren();
  for(const [key,v] of Object.entries(stats)){
   if(key==='weight'||(!v&&!['wc','hc','ac','dc'].includes(key)))continue;
-  list.append(el('dt',metric(key)),el('dd',key==='move_speed'?stageText(v):key==='attack_speed'?['—','I','II'][Math.min(2,v)]:String(v)));
+  list.append(el('dt',metric(key)),el('dd',key==='move_speed'?stageText(v):key==='attack_speed'?['—','I','II'][Math.min(2,v)]:key==='max_mp'?signed(v):String(v)));
  }
- for(const side of ['left','right']){
+ for(const side of directions){
   const control=$('face-'+side);
-  control.setAttribute('aria-label',side==='left'?pick(['왼쪽 보기','左向き','Face left','朝左']):pick(['오른쪽 보기','右向き','Face right','朝右']));
+  control.setAttribute('aria-label',side==='nw'?pick(['왼쪽 뒤','左奥','Back left','左後']):side==='ne'?pick(['오른쪽 뒤','右奥','Back right','右後']):side==='left'?pick(['왼쪽 보기','左向き','Face left','朝左']):pick(['오른쪽 보기','右向き','Face right','朝右']));
   control.setAttribute('aria-pressed',String(ch.facing===side));
  }
  const weight=C.weight(data,worn);$('weight').textContent=pick(['착용 무게','装備重量','Equipment weight','裝備重量'])+` ${weight.total}${weight.bonus?` (${weight.base}${signed(weight.bonus)})`:''}`;}
 function renderHair(){const {styles,style,color}=appearance();options($('hair-color'),style.colors.map(c=>[c.id,t('hairColors')[+c.id]]),color.id);$('hair-grid').replaceChildren(...styles.map(s=>{const variant=s.colors.find(c=>c.id===color.id)||s.colors[0],b=button('',()=>{ch[ch.gender].style=s.id;persist();renderCharacter();renderHair();$('hair-grid').querySelector(`[data-style="${s.id}"]`).focus();},'hair-option'),c=el('canvas');b.dataset.style=s.id;b.setAttribute('aria-label',w(11)+' '+(+s.id+1));b.setAttribute('aria-pressed',String(s.id===style.id));drawItem(c,data,{category:'outfit'},variant,0,null,{width:62,height:52,maxScale:2}).catch(showError);b.append(c,el('span',String(+s.id+1)));return b;}));}
 function showError(){ $('status').textContent=t('error'); }
-async function init(){try{[data,manifest,labels,workbench]=await Promise.all(['catalog','character','labels','workbench'].map(async p=>{const r=await fetch(`data/${p}.json`);if(!r.ok)throw Error();return r.json();}));
- const old=saved.character;if(old&&typeof old==='object'){if(old.facing==='right')ch.facing='right';if(['male','female'].includes(old.gender))ch.gender=old.gender;if(['warehouse','snow','grass','cave','city'].includes(old.background))ch.background=old.background;for(const gender of ['male','female']){for(const k of ['style','color'])if(typeof old[gender]?.[k]==='string')ch[gender][k]=old[gender][k];for(const slot of ['body','leg','weapon','shield']){const entry=old.worn?.[gender]?.[slot],i=data.items.find(x=>x.id===entry?.id);if(i&&C.slot(i)===slot&&[gender,'unisex'].includes(i.gender)){ch.gender=gender;C.wear(data,manifest,ch,i,entry.color,Number.isFinite(entry.level)?entry.level:0);}}}ch.gender=['male','female'].includes(old.gender)?old.gender:'male';}
- if(saved.filters){for(const key of Object.keys(filters))if(typeof saved.filters[key]==='string')filters[key]=saved.filters[key];if(!['armor','clothes','shoes','outfit','weapon','shield','accessory','ring','necklace'].includes(filters.category))filters.category='armor';}
+const dataVersion=new URL(import.meta.url).searchParams.get('v')||'local';
+async function init(){try{[data,manifest,labels,workbench]=await Promise.all(['catalog','character','labels','workbench'].map(async p=>{const r=await fetch(`data/${p}.json?v=${dataVersion}`,{cache:"no-cache"});if(!r.ok)throw Error();return r.json();}));
+ manifest.poses=await fetch(`data/poses.json?v=${dataVersion}`,{cache:'no-cache'}).then(r=>r.json());
+ for(const item of manifest.poses.extras){
+  data.items.push(item);
+  manifest.equipment[item.id]=Object.fromEntries(item.colors.map(c=>[c.id,c.image.replace('-icon','')]));
+  if(item.covers)manifest.covers_hair.push(item.id);
+ }
+ const old=saved.character;if(old&&typeof old==='object'){if(directions.includes(old.facing))ch.facing=old.facing;ch.attack=old.attack===true;ch.element=C.elementalMotions.includes(old.element)?old.element:null;if(['male','female'].includes(old.gender))ch.gender=old.gender;if(['warehouse','snow','grass','cave','city'].includes(old.background))ch.background=old.background;for(const gender of ['male','female']){for(const k of ['style','color'])if(typeof old[gender]?.[k]==='string')ch[gender][k]=old[gender][k];for(const slot of ['body','leg','weapon','shield']){const entry=old.worn?.[gender]?.[slot],i=data.items.find(x=>x.id===entry?.id);if(i&&C.slot(i)===slot&&[gender,'unisex'].includes(i.gender)){ch.gender=gender;C.wear(data,manifest,ch,i,entry.color,Number.isFinite(entry.level)?entry.level:0);}}
+ const skin=old.worn?.[gender]?.skin??(gender===old.gender?{id:old.skin}:null);
+ if(manifest.poses.skins.some(i=>i.id===skin?.id))C.wearSkin(ch.worn[gender],skin.id,skin.type);
+ }ch.gender=['male','female'].includes(old.gender)?old.gender:'male';}
+ if(saved.filters){for(const key of Object.keys(filters))if(typeof saved.filters[key]==='string')filters[key]=saved.filters[key];if(!['armor','clothes','shoes','outfit','weapon','shield','accessory','ring','necklace','skin'].includes(filters.category))filters.category='armor';}
  const urlItem=data.items.find(i=>i.id===new URL(location.href).searchParams.get('item'));if(urlItem){selected=urlItem.id;filters.category=urlItem.category;filters.gender=urlItem.gender==='unisex'?'all':urlItem.gender;filters.tier='all';filters.weapon='all';}
  renderLabels();renderFilters();applyGlobalColor();renderList();renderCharacter();$('status').textContent='';
  const observer=new ResizeObserver(()=>{const scene=$('character').parentElement,w=Math.max(1,Math.round(scene.clientWidth)),h=Math.max(1,Math.round(scene.clientHeight));if(w!==$('character').width||h!==$('character').height){$('character').width=w;$('character').height=h;renderCharacter();}});observer.observe($('character').parentElement);
  }catch(error){showError();$('status').append(' ',button(t('retry'),()=>location.reload()));console.error(error);}}
 $('search-form').addEventListener('submit',e=>{e.preventDefault();renderList();});$('query').addEventListener('input',renderList);$('weapon').addEventListener('change',()=>changeFilter('weapon',$('weapon').value));$('sort').addEventListener('change',()=>changeFilter('sort',$('sort').value));$('global-color').addEventListener('change',()=>{filters.color=$('global-color').value;applyGlobalColor();persist();renderList();});
 $('language').addEventListener('change',()=>{locale=$('language').value;persist();renderLabels();renderFilters();renderList();renderCharacter();if($('character-dialog').open)renderHair();});$('clear-compare').addEventListener('click',()=>{compared=null;comparisonState=null;comparisonError='';for(const b of $('items').querySelectorAll('[data-compared]'))b.dataset.compared='false';renderDetail();});
-$('reset').addEventListener('click',()=>{ch.worn[ch.gender]={};persist();renderCharacter();});$('gender-toggle').addEventListener('click',()=>{ch.gender=ch.gender==='male'?'female':'male';persist();renderCharacter();});$('wear-selected').addEventListener('click',()=>{const i=data.items.find(x=>x.id===selected);if(i)equip(i);});$('background').addEventListener('change',()=>{ch.background=$('background').value;persist();renderCharacter();});$('character-settings').addEventListener('click',()=>{renderHair();$('hair-grid').querySelector('[aria-pressed=true]')?.setAttribute('autofocus','');$('character-dialog').showModal();});$('hair-color').addEventListener('change',()=>{ch[ch.gender].color=$('hair-color').value;persist();renderCharacter();renderHair();});
-for(const side of ['left','right'])$('face-'+side).addEventListener('click',()=>{
+$('reset').addEventListener('click',()=>{ch.worn[ch.gender]={};ch.attack=false;ch.element=null;if(group()==='skin')renderSkins();persist();renderCharacter();});$('gender-toggle').addEventListener('click',()=>{ch.gender=ch.gender==='male'?'female':'male';if(group()==='skin')renderSkins();persist();renderCharacter();});$('wear-selected').addEventListener('click',()=>{const i=data.items.find(x=>x.id===selected);if(i)equip(i);});$('background').addEventListener('change',()=>{ch.background=$('background').value;persist();renderCharacter();});$('character-settings').addEventListener('click',()=>{renderHair();$('hair-grid').querySelector('[aria-pressed=true]')?.setAttribute('autofocus','');$('character-dialog').showModal();});$('hair-color').addEventListener('change',()=>{ch[ch.gender].color=$('hair-color').value;persist();renderCharacter();renderHair();});
+for(const side of directions)$('face-'+side).addEventListener('click',()=>{
  if(ch.facing===side)return;
  ch.facing=side;persist();renderCharacter();
 });
@@ -139,3 +245,29 @@ $('save-image').addEventListener('click',()=>{
  try{snapshot.toBlob(blob=>{if(!blob){fail();return;}const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download='godius-'+new Date().toISOString().replace(/[:.]/g,'-')+'.png';a.hidden=true;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);},'image/png');}catch{fail();}
 });
 await init();
+
+const clockwise=['nw','ne','right','left'];
+document.addEventListener('keydown',event=>{
+ if(event.defaultPrevented||event.isComposing||event.repeat||event.altKey||event.metaKey||event.ctrlKey||event.shiftKey)return;
+ if(event.key!=='1'&&event.key!=='2')return;
+ if(event.target.isContentEditable||event.target.closest?.('textarea,select,input:not([type=radio]),dialog')||document.querySelector('dialog[open]'))return;
+ if(filters.category!=='weapon'||filters.tier!=='all'||filters.weapon!=='all'||$('query').value.trim())return;
+ const weapon=ch.worn[ch.gender].weapon;
+ if(!weapon)return;
+ const cards=[...$('items').querySelectorAll('[data-item]')];
+ const current=cards.findIndex(card=>card.dataset.item===weapon.id);
+ if(current<0)return;
+ event.preventDefault();
+ if(event.key==='2'){
+  const next=clockwise[(clockwise.indexOf(ch.facing)+1)%clockwise.length];
+  $('face-'+next).click();
+  return;
+ }
+ const card=cards[(current+1)%cards.length];
+ const item=data.items.find(i=>i.id===card.dataset.item);
+ select(item);
+ equip(item);
+ card.scrollIntoView({block:'nearest',inline:'nearest'});
+});
+
+watchHolidays(document.querySelector('.masthead'));

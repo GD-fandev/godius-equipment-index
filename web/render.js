@@ -1,6 +1,8 @@
+import {skinPose,elementSheet,elementalMotions} from './core.js';
+import {weaponInFront,maskGrip,maskStreak} from './pose-order.js';
 import {layers,canEnhance,bodyPath} from './core.js';
 import {texture,rgba,compose,itemOutline,visibility,weaponSegment,Sparkles} from './effects.js';
-import {sceneLayout} from './scene.js';
+import {sceneLayout,footOffset} from './scene.js';
 const cache=new Map(),textures=new Map();
 export const asset=p=>'data/'+p;
 export function loadImage(path){if(!cache.has(path))cache.set(path,new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>{cache.delete(path);reject(new Error('Image unavailable'));};img.src=asset(path);}));return cache.get(path);}
@@ -46,17 +48,61 @@ export async function drawItem(target,d,item,color,level,shoe,box={width:200,hei
  if(right>=left){const w=right-left+1,h=bottom-top+1,scale=Math.min(box.width/w,box.height/h,box.maxScale);out.drawImage(full,left,top,w,h,(box.width-w*scale)/2,(box.height-h*scale)/2,w*scale,h*scale);}
 }
 let generation=0,stopAnimation=()=>{};
+async function poseTexture(key,row,col,mirror=false){
+ const sheet=await loadImage('poses/'+key+'.webp?v=fit6');
+ const frame=canvas(136,120);
+ const ctx=frame.getContext('2d');
+ if(mirror){ctx.translate(136,0);ctx.scale(-1,1);}
+ ctx.drawImage(sheet,col*136,row*120,136,120,0,0,136,120);
+ return pixels(frame);
+}
 export async function drawCharacter(target,d,m,ch){
  const turn=++generation;stopAnimation();const paths=layers(d,m,ch),shown=new Map(),items=new Map();
+ const {motions,paths:lookup}=m.poses;
+ const wornSet=ch.worn[ch.gender],weapon=wornSet.weapon;
+ const skin=wornSet.skin;
+ const pose=skin&&skinPose(skin.type,ch.attack);
+ const type=skin?.type??d.items.find(i=>i.id===weapon?.id)?.weapon_type;
+ const elementRow=elementalMotions.indexOf(ch.element);
+ const element=elementRow>=0&&elementSheet(d,m,ch);
+ const playing=type==='54'&&ch.attack;
+ const action=pose?pose.action:playing?3:ch.attack?(motions[weapon?.id]||1):0;
+ const col=['nw','left','right','ne'].indexOf(ch.facing);
+ const weaponPath=weapon?m.gender_equipment[weapon.id][ch.gender]:'skin';
+ const shieldPath=wornSet.shield?m.gender_equipment[wornSet.shield.id][ch.gender]:null;
+ const bodyKey=bodyPath(d,m,ch);
+ const rear=col===0||col===3;
+ if(weapon)paths.splice(paths.indexOf(weaponPath),1);
+ // Shield sheets already encode the mirrored hand. Preserve layers() order.
+ const front=weaponInFront(type,ch.gender,ch.attack,rear,skin);
+ if(weapon||skin)front?paths.push(weaponPath):paths.unshift(weaponPath);
+ function layer(p){
+  if(p===weaponPath&&element)return poseTexture('elements/'+element,elementRow,col);
+  if(p===weaponPath&&skin){
+   const key='c'+Number(ch.gender==='female')+skin.id.padStart(2,'0');
+   return poseTexture(key,pose.row,col);
+  }
+  if(p===weaponPath&&playing)return poseTexture(lookup[p],2,col);
+  if(p===weaponPath||p===shieldPath)return poseTexture(lookup[p],Number(!!action),col);
+  if(p===bodyKey&&wornSet.body?.id==='C1-065-01'){
+   if(!action&&col===1)return loadTexture(p);
+   p=m.equipment[wornSet.body.id][wornSet.body.color];
+   // Preserve the catalog's left-side slit. Pure has no slit on either side.
+   if(wornSet.body.color!=='1'&&(col===1||col===2))
+    return poseTexture(lookup[p],action,3-col,true);
+  }
+  return poseTexture(lookup[p],action,col);
+ }
  for(const slot of ['body','weapon']){const worn=ch.worn[ch.gender][slot];if(!worn)continue;const item=d.items.find(i=>i.id===worn.id),p=preset(d,item,worn.level),path=slot==='weapon'?m.gender_equipment[item.id][ch.gender]:bodyPath(d,m,ch),index=paths.indexOf(path);if(p?.enabled&&index>=0){shown.set(index,p);items.set(index,item);}}
- const [images,bg,body]=await Promise.all([Promise.all(paths.map(loadTexture)),loadImage('backgrounds/'+ch.background+'.webp'),loadTexture(m.genders[ch.gender].body)]);if(turn!==generation)return;
+ const [images,bg,body]=await Promise.all([Promise.all(paths.map(layer)),loadImage('backgrounds/'+ch.background+'.webp'),layer(m.genders[ch.gender].body)]);if(turn!==generation)return;
+ if(action&&type==='27'&&!skin)maskStreak(images[paths.indexOf(weaponPath)],images);
+ if(front&&(weapon||skin))maskGrip(images[paths.indexOf(weaponPath)],images[paths.indexOf(bodyKey)],action,col,ch.gender,type);
  const [w,h]=m.size,frame=canvas(w,h),ctx=frame.getContext('2d',{willReadFrequently:true}),output=target.getContext('2d');
- const {width:nw,height:nh,left,top,x:cx,y:cy}=sceneLayout(bg.width,bg.height,target.width,target.height,w,h);
+ const {width:nw,height:nh,left,top,x,y}=sceneLayout(bg.width,bg.height,target.width,target.height,w,h);
+ const [dx,dy]=footOffset(ch.gender,action,col);
+ const cx=x+dx,cy=y+dy;
  const scene=canvas(nw,nh),sceneCtx=scene.getContext('2d');sceneCtx.drawImage(bg,left,top,nw,nh,0,0,nw,nh);
- // Mirror the background sample too so that only the character flips on the map.
- const right=ch.facing==='right';
- if(right){ctx.translate(w,0);ctx.scale(-1,1);sceneCtx.translate(2*cx+w,0);sceneCtx.scale(-1,1);}
- ctx.drawImage(scene,cx,cy,w,h,0,0,w,h);
+ ctx.drawImage(bg,left+cx,top+cy,w,h,0,0,w,h);
  const background=texture(w,h,ctx.getImageData(0,0,w,h).data),base=compose(images,shown,background);
  const paint=rgb=>{ctx.putImageData(new ImageData(rgba(rgb,w,h),w,h),0,0);sceneCtx.drawImage(frame,cx,cy);output.imageSmoothingEnabled=false;output.drawImage(scene,0,0,target.width,target.height);};paint(base);
  const emitters=[];

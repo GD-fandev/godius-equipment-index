@@ -24,7 +24,7 @@ test('shoe speed stages for both genders',()=>{
 });
 test('worn totals count enhancements and matching bonuses once',()=>{
  const worn={body:{id:'C1-067-01'},leg:{id:'S1-000-19'},weapon:{id:'weapon-081',level:9},shield:{id:'D-003-21'}};
- assert.deepEqual(C.equipmentStats(d,worn),{ac:24,dc:11,wc:45,hc:15,attack_speed:2,weight:24,move_speed:4});
+ assert.deepEqual(C.equipmentStats(d,worn),{ac:24,dc:11,wc:63,hc:15,attack_speed:2,weight:25,move_speed:4});
  worn.body={id:'A1-040-02',level:9};
  assert.equal(C.equipmentStats(d,worn).move_speed,undefined);
  assert.equal(C.equipmentStats(d,worn).ac,45);
@@ -47,6 +47,76 @@ test('female Qipao slit is left-only except Pure, closed on both sides',()=>{
    ch.facing=facing;
    const open=facing==='left'&&String(color.id)!=='1';
    assert.ok(C.layers(d,m,ch).includes(open?color.image:closed));
+  }
+ }
+});
+
+test('standalone skins replace weapons and respect shield compatibility',()=>{
+ const shield=d.items.find(i=>i.category==='shield'&&C.canWear(m,i));
+ const weapon=d.items.find(i=>i.category==='weapon'&&i.weapon_type==='0'&&C.canWear(m,i));
+ for(const gender of ['male','female']){
+  const ch={gender,worn:{male:{},female:{}}},w=ch.worn[gender];
+  C.wear(d,m,ch,weapon,'0',9);
+  C.wear(d,m,ch,shield);
+  C.wearSkin(w,'5');
+  assert.deepEqual(w.skin,{id:'5',type:'0'});
+  assert.ok(w.shield&&!w.weapon);
+  assert.deepEqual(C.equipmentStats(d,w),C.equipmentStats(d,{shield:w.shield}));
+  for(const type of C.skinTypes.slice(1)){
+   C.wearSkin(w,'6');
+   C.wear(d,m,ch,shield);
+   assert.ok(w.skin&&w.shield);
+   C.wearSkin(w,'6',type);
+   assert.ok(!w.shield&&w.skin.type===type);
+   C.wear(d,m,ch,shield);
+   assert.ok(w.shield&&!w.skin);
+  }
+  C.wearSkin(w,'7');
+  C.wear(d,m,ch,weapon);
+  assert.ok(!w.skin&&w.weapon);
+ }
+});
+
+test('skin pose rows match the body including casting and performance',()=>{
+ assert.deepEqual(C.skinTypes.map(t=>C.skinPose(t,true)),[
+  {action:1,row:1},{action:2,row:2},{action:3,row:3},{action:4,row:4},{action:3,row:3}
+ ]);
+ assert.deepEqual(C.skinTypes.map(t=>C.skinPose(t,false).row),[0,0,0,0,5]);
+});
+
+test('December weapon corrections and instrument MP apply to comparisons and worn totals',()=>{
+ const sword=d.items.find(i=>i.id==='weapon-069');
+ assert.equal(C.enhanced(d,sword,0).wc,57);
+ assert.equal(C.durability(sword).total,450);
+ assert.equal(C.weight(d,{weapon:{id:sword.id}}).total,14);
+ for(const [id,mp] of [['weapon-091',2],['weapon-092',4],['weapon-093',6]]){
+  assert.equal(C.breakdown(d,d.items.find(i=>i.id===id)).total.max_mp,mp);
+  assert.equal(C.equipmentStats(d,{weapon:{id}}).max_mp,mp);
+ }
+});
+
+test('client base WC, verified weights and enhancement stacking',()=>{
+ for(const [id,wc,weight] of [[38,31],[41,32],[45,36],[53,42],[67,49,10],[81,48,10]]){
+  const i=d.items.find(i=>i.category==='weapon'&&i.item_id===id);
+  assert.equal(C.breakdown(d,i).total.wc,wc);
+  assert.equal(C.enhanced(d,i,9).wc,wc+15);
+  if(weight)assert.equal(C.weight(d,{weapon:{id:i.id}}).total,weight);
+ }
+});
+test('inn costumes are wearable without legacy stats or effects',()=>{
+ for(const gender of ['male','female']){
+  const list=C.filterItems(d,{category:'outfit',gender});
+  for(const name of ['한복','산타옷']){
+   const matches=list.filter(i=>i.name.ko===name);
+   assert.equal(matches.length,1);
+   const [i]=matches;
+   assert.ok(i.cosmetic_only&&C.canWear(m,i));
+   assert.equal(C.breakdown(d,i),null);
+   assert.equal(C.durability(i),null);
+   assert.equal(C.steps(d,i).length,0);
+   assert.equal(C.weight(d,{body:{id:i.id}}).total,0);
+   assert.deepEqual(i.description,list[0].description);
+   assert.deepEqual(i.effects_text,{});
   }
  }
 });
