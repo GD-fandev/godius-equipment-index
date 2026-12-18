@@ -36,7 +36,7 @@ function renderFilters(){
  radios('kind',kinds.map(k=>[k,k==='accessory'?t('all'):t(k)]),filters.category,v=>{filters.category=v;filters.color='0';persist();renderFilters();applyGlobalColor();renderList();},w(14));
  radios('filter-gender',g==='defense'?['all','male','female'].map(k=>[k,t(k)]):[],filters.gender,v=>changeFilter('gender',v),t('gender'));
  $('sort').parentElement.hidden=g==='skin';
- const tiers=g==='defense'||g==='skin'?[]:['all',...(g==='accessory'?[]:['0']),'1','2','3',...(g==='shield'?[]:['4'])];
+ const tiers=g==='defense'||g==='skin'?[]:['all',...(g==='accessory'?[]:['0']),'1','2','3','4'];
  radios('tier',tiers.map(v=>[v,v==='all'?t('all'):tierText({tier:+v})]),filters.tier,v=>changeFilter('tier',v),t('tier'));
  $('weapon-filter').hidden=g!=='weapon';const types=[...new Set(data.items.filter(i=>i.category==='weapon').map(i=>({'3':'2','5':'4'}[i.weapon_type]||i.weapon_type)))];
  const typeLabels={'2':['도끼','斧','Axe','斧'],'4':['둔기','鈍器','Blunt weapon','鈍器'],'31':['지팡이','杖','Staff','法杖'],'54':['악기','楽器','Instrument','樂器'],'11':['화염마법','炎魔法','Fire magic','火焰魔法'],'19':['냉동마법','氷魔法','Ice magic','冰凍魔法']};
@@ -134,7 +134,7 @@ function comparePicker(i){
  const row=el('search',null,'compare-picker');row.setAttribute('aria-label',t('compare'));
  const add=(key,label,entries,value,action)=>{const field=el('label'),input=el('select');input.id='compare-'+key;input.name=input.id;input.dataset.control=input.id;field.htmlFor=input.id;field.append(el('span',label,'sr-only'));options(input,entries,value);input.addEventListener('change',()=>action(input.value));field.append(input);row.append(field);};
  const change=(key,value)=>{compareFilters[key]=value;if(key==='tier')compareFilters.weapon='all';if(!comparisonItems(data,i,compareFilters).some(x=>x.id===compared)){compared=null;comparisonState=null;}renderDetail();};
- if(['weapon','shield'].includes(i.category))add('tier',t('tier'),['all','0','1','2','3',...(i.category==='weapon'?['4']:[])].map(v=>[v,v==='all'?t('all'):tierText({tier:+v})]),compareFilters.tier,v=>change('tier',v));
+ if(['weapon','shield'].includes(i.category))add('tier',t('tier'),['all','0','1','2','3','4'].map(v=>[v,v==='all'?t('all'):tierText({tier:+v})]),compareFilters.tier,v=>change('tier',v));
  if(i.category==='weapon'){
  const types=[...new Set(comparisonItems(data,i,{tier:compareFilters.tier}).map(x=>x.weapon_type))];
  add('weapon',t('weapon'),[['all',t('all')],...types.map(type=>[type,categoryName(data.items.find(x=>x.category==='weapon'&&x.weapon_type===type))])],compareFilters.weapon,v=>change('weapon',v));
